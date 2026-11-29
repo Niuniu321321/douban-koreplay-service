@@ -19,6 +19,16 @@ Netlify 那边只是多了 `netlify.toml` + `netlify/functions/` 这一层薄包
 `data.list`，每条都有 `id` / `title` / `poster` / `rate` / `rating` / `score` /
 `year`。上游豆瓣失败时返回空列表，不报 500。
 
+返回格式同时对齐了 douban-review 参考服务（`ok: true` 开头）：根地址
+返回服务信息 JSON；`/hot` 带 `collection`（`tv_hot` / `movie_hot`）、
+`label`、`channel: "rexxar"`、`totalText`、`hasMore`、`tmdbMapped`；条目
+带驼峰别名 `cardSubtitle` / `episodesInfo` / `originalTitle`，评分对象
+是 `{value, text, count, countText, starCount, max}`（另保留豆瓣原生的
+`average` / `stars` 字段）；`/detail`、`/reviews`、`/interests`、
+`/search` 也都带 `ok` / `channel`，搜索还带 `query` / `threshold` /
+`matched` / `candidates`。`rating` 里的 `countText` 按豆瓣写法格式化
+（如 `110458` → `11.0万`）。
+
 ## 部署到 Vercel（免费）
 
 方法一（推荐，网页点一点）：

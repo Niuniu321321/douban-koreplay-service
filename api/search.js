@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
   const start = toInt(q.start, 0);
   const limit = clampLimit(q.limit || q.count, 20, 100);
   const kind = (q.type || q.kind || '').toLowerCase() === 'movie' ? 'movie' : ((q.type || q.kind || '').toLowerCase() === 'tv' ? 'tv' : '');
-  if (!keyword) { sendJson(res, listResponse([], { start, limit, total: 0, message: 'missing q' })); return; }
+  if (!keyword) { sendJson(res, listResponse([], { start, limit, total: 0, message: 'missing q', channel: 'rexxar', extra: { query: { wd: '', cleanKeyword: '', year: '', isMovie: null }, threshold: 160, matched: null, candidates: [], words: [] } })); return; }
   let items = [];
   // 1) subject_suggest
   try {
@@ -43,5 +43,16 @@ module.exports = async (req, res) => {
       items = normalizeList(raw, kind);
     } catch (e) { /* keep empty */ }
   }
-  sendJson(res, listResponse(items.slice(0, limit), { start, limit, total: items.length }));
+  const sliced = items.slice(0, limit);
+  // Reference (douban-review) /search shape: query {wd, cleanKeyword,
+  // year, isMovie}, threshold, matched (best single item), candidates,
+  // words — alongside the existing list response.
+  let cleanKeyword = keyword, year = '';
+  const ym = keyword.match(/^(.*?)[\s　]+((?:19|20)\d{2})$/);
+  if (ym) { cleanKeyword = ym[1].trim(); year = ym[2]; }
+  const isMovie = kind === 'movie' ? true : (kind === 'tv' ? false : null);
+  const candidates = sliced.map((it, i) => Object.assign({}, it, { score: 300 - i }));
+  const matched = candidates[0] || null;
+  const words = [...new Set(sliced.map((x) => x.title).filter(Boolean))].slice(0, 10);
+  sendJson(res, listResponse(sliced, { start, limit, total: items.length, channel: 'rexxar', extra: { query: { wd: keyword, cleanKeyword, year, isMovie }, threshold: 160, matched, candidates, words } }));
 };

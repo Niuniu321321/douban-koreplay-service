@@ -108,8 +108,44 @@ function ratingNum(raw) {
   return 0;
 }
 
+// Reference (douban-review) count text: 110458 -> "11.0万", 2255 -> "2255".
+function formatCount(n) {
+  n = Math.round(Number(n) || 0);
+  if (n <= 0) return '';
+  if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+  return String(n);
+}
+
+// Reference-format rating object {value, text, count, countText, starCount, max}.
+// Accepts a rexxar rating {count, max, star_count, value}, a number, or a
+// rate string ("8.9"). Unrated items get value 0 and empty text/countText,
+// exactly like the reference service.
+function refRating(raw) {
+  let value = 0, count = 0, max = 10, starCount = 0;
+  if (raw && typeof raw === 'object') {
+    value = typeof raw.value === 'number' ? raw.value : ratingNum(raw);
+    count = typeof raw.count === 'number' ? raw.count : 0;
+    max = typeof raw.max === 'number' ? raw.max : 10;
+    if (typeof raw.star_count === 'number') starCount = Math.round(raw.star_count);
+  } else if (raw !== undefined && raw !== null && raw !== '') {
+    value = ratingNum(raw);
+  }
+  if (!starCount && value) starCount = max === 5 ? Math.round(value) : Math.round(value / 2);
+  return { value, text: value ? value.toFixed(1) : '', count, countText: count ? formatCount(count) : '', starCount, max };
+}
+
+// Merged rating object: Douban-native {average, max, min, stars} fields
+// plus the reference-format fields, so both client shapes keep working.
+function mergeRating(raw) {
+  const ref = refRating(raw);
+  const stars = (raw && typeof raw === 'object' && raw.stars) ? String(raw.stars) : '';
+  return { average: ref.value, max: ref.max, min: 0, stars, value: ref.value, text: ref.text, count: ref.count, countText: ref.countText, starCount: ref.starCount };
+}
+
 // Normalize one item (rexxar / search_subjects / subject_suggest shape)
 // into the multi-key shape every client field-name variant can read.
+// Includes the reference (douban-review) camelCase aliases (cardSubtitle,
+// episodesInfo, originalTitle) and the reference-format rating object.
 function normalizeItem(raw, kind) {
   if (!raw || typeof raw !== 'object') return null;
   const id = String(raw.id || raw.douban_id || raw.subject_id || '');
@@ -117,31 +153,33 @@ function normalizeItem(raw, kind) {
   const title = raw.title || raw.name || raw.sub_title || '';
   const poster = (raw.pic && (raw.pic.normal || raw.pic.large))
     || raw.cover || raw.poster || raw.pic || raw.img || '';
-  const num = ratingNum(raw.rating !== undefined ? raw.rating : raw.rate);
-  const rateStr = num ? num.toFixed(1) : (typeof raw.rate === 'string' ? raw.rate : '');
+  const rating = mergeRating(raw.rating !== undefined ? raw.rating : raw.rate);
+  const num = rating.value;
+  const rateStr = rating.text;
   const year = raw.year ? String(raw.year) : yearFrom(raw.card_subtitle || raw.pubdate || '');
   const type = raw.type || kind || '';
-  // Douban-native fields, for clients that parse the Douban shape.
-  // Douban's own API returns rating as an OBJECT {average, max, min, stars},
-  // so rating is that object here; the numeric score is still available
-  // as rate (string) and score (number). rating_obj duplicates rating
-  // for clients that look for it under that name.
-  const stars = (raw.rating && typeof raw.rating === 'object' && raw.rating.stars)
-    ? String(raw.rating.stars) : '';
+  const cardSubtitle = raw.card_subtitle || raw.cardSubtitle || '';
+  const episodesInfo = raw.episodes_info || raw.episodesInfo || '';
+  const names = (list) => (Array.isArray(list) ? list : []).map((d) => (typeof d === 'string' ? d : (d && d.name) || '')).filter(Boolean);
+  const directors = names(raw.directors);
+  const actors = names(raw.actors || raw.casts);
   return {
     id, douban_id: id, subject_id: id,
     title, name: title,
+    originalTitle: raw.original_title || raw.originalTitle || '',
     poster, cover: poster, pic: poster,
     images: { small: poster, medium: poster, large: poster },
-    rate: rateStr, rating: { average: num, max: 10, min: 0, stars }, score: num,
-    rating_obj: { average: num, max: 10, min: 0, stars },
+    rate: rateStr, rating, score: num,
+    rating_obj: { average: num, max: rating.max, min: 0, stars: rating.stars },
     year, url: raw.url || ('https://movie.douban.com/subject/' + id + '/'),
-    episodes_info: raw.episodes_info || '',
-    card_subtitle: raw.card_subtitle || '',
+    episodes_info: episodesInfo, episodesInfo,
+    card_subtitle: cardSubtitle, cardSubtitle,
+    comment: raw.comment || '',
+    directors, actors,
+    aka: Array.isArray(raw.aka) ? raw.aka : [],
     type,
     genres: Array.isArray(raw.genres) ? raw.genres : [],
-    casts: Array.isArray(raw.casts) ? raw.casts : [],
-    directors: Array.isArray(raw.directors) ? raw.directors : [],
+    casts: Array.isArray(raw.casts) ? raw.casts : actors,
     pubdate: raw.pubdate || year,
     subtype: kind || '',
   };
@@ -157,24 +195,50 @@ function normalizeList(rawItems, kind) {
   return out;
 }
 
-// Every list endpoint answers 200 with ALL key variants populated.
+// Every list endpoint answers 200 with ALL key variants populated,
+// plus the reference (douban-review) top-level keys: ok, totalText,
+// hasMore, and channel when opts.channel is given.
 function listResponse(items, opts) {
   const o = opts || {};
   const start = toInt(o.start, 0);
   const limit = items.length;
   const total = o.total !== undefined && o.total !== null ? o.total : items.length;
   const base = {
+    ok: o.ok !== undefined ? o.ok : true,
     code: 200, success: true, message: o.message || 'ok',
-    total, start, limit, count: items.length,
+    total, totalText: String(total), start, limit, count: items.length,
+    hasMore: start + items.length < total,
     list: items, items, subjects: items,
     data: { list: items, items, total },
   };
+  if (o.ok === false) base.error = o.message || 'upstream failed';
+  if (o.channel) base.channel = o.channel;
   if (o.extra) Object.assign(base, o.extra);
   return base;
 }
 
 function emptyList(message) {
-  return listResponse([], { message: message || 'upstream empty or failed' });
+  return listResponse([], { message: message || 'upstream empty or failed', ok: false });
+}
+
+// Reference-format service info for GET / (the root address Koreplay's
+// connection test reads). Field-for-field the same shape as the
+// douban-review reference service; cacheEntries is our own cache size.
+function serviceInfo() {
+  return {
+    ok: true,
+    service: 'douban-review',
+    version: '1.2.0',
+    channelOrder: ['rexxar', 'frodo'],
+    apiKeyRequired: false,
+    matchThreshold: 160,
+    imageProxyDefault: false,
+    cacheEntries: cache.size,
+    upstreamOk: null,
+    upstreamChannel: '',
+    upstreamError: '',
+    now: new Date().toISOString(),
+  };
 }
 
 function sendJson(res, obj, status) {
@@ -193,5 +257,7 @@ function sendError(res, message) {
 module.exports = {
   UA_REXXAR, UA_WEB, REF_REXXAR, REF_WEB,
   fetchText, fetchJson, parseQuery, toInt, clampLimit, yearFrom, ratingNum,
+  formatCount, refRating, mergeRating,
   normalizeItem, normalizeList, listResponse, emptyList, sendJson, sendError,
+  serviceInfo,
 };

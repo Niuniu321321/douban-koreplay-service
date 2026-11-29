@@ -1,7 +1,9 @@
 # 豆瓣剧评服务（给 Koreplay 追剧插件用）
 
-这是一个部署在 Vercel 上的免费小服务：把豆瓣公开的榜单/详情/短评/长评接口转一遍，
+这是一个免费小服务：把豆瓣公开的榜单/详情/短评/长评接口转一遍，
 让 Koreplay 的「追剧」插件能读到推荐内容。没有数据库、不存账号、不存 Cookie。
+同一个仓库可以在 Vercel 和 Netlify 上部署，两个平台共用同一套 `api/` 代码，
+Netlify 那边只是多了 `netlify.toml` + `netlify/functions/` 这一层薄包装。
 
 ## 它提供什么
 
@@ -31,17 +33,25 @@ vercel
 ```
 按提示登录、选项目，一路回车就行。
 
+## 部署到 Netlify（免费，和 Vercel 同一个仓库）
+
+1. 打开 https://app.netlify.com ，用 GitHub 登录 → Add new site → Import an existing project → 选这个仓库。
+2. Build settings 不用改：Netlify 会自己读仓库里的 `netlify.toml`（publish 目录是 `netlify/public`，函数目录是 `netlify/functions`），直接点 Deploy site。
+3. 部署完会给你一个地址，比如 `https://douban-xxx.netlify.app`。注意：Netlify 免费版函数默认 10 秒超时，和 Vercel 免费版一样；冷启动（很久没人访问后第一次打开）会慢一两秒，等一下再刷新就好。
+
 ## 手机上测试
 
-部署完，先在手机浏览器打开这几个，看能不能出数据：
+部署完，先在手机浏览器打开这几个，看能不能出数据（把“你的地址”换成
+Vercel 的 `xxx.vercel.app` 或 Netlify 的 `xxx.netlify.app`）：
 
 ```
-https://你的地址.vercel.app/hot
-https://你的地址.vercel.app/hot?category=国产剧
-https://你的地址.vercel.app/hot?kind=movie
+https://你的地址/hot
+https://你的地址/hot?category=国产剧
+https://你的地址/hot?kind=movie
 ```
 
-能看到一堆片名/海报链接，就是通了。
+能看到一堆片名/海报链接，就是通了。本地自测也可以跑 `node test-local.js`
+（Vercel 处理器）或 `node test-netlify.js`（Netlify 处理器），都是调真实豆瓣接口。
 
 ## 填进 Koreplay
 
@@ -66,7 +76,8 @@ Koreplay 作者在 GitHub issue #97 / #99 里说了，豆瓣剧评服务的协�
 
 ## 注意
 
-- `vercel.app` 的默认域名在国内访问不太稳，有时慢、打不开；如果手机上
-  `/hot` 都打不开，先换网络试试，或者绑一个自己的域名。
+- `vercel.app` 和 `netlify.app` 的默认域名在国内访问都不太稳，有时慢、
+  打不开；如果手机上 `/hot` 都打不开，先换网络试试，或者绑一个自己的域名。
+  两个平台都一样的话，优先试另一个平台的地址。
 - 豆瓣接口有时会返回 403，服务会自动重试一次，失败就返回空列表，
   过一会儿再刷新一般就好了。

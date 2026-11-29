@@ -76,7 +76,7 @@ function j(body) { try { return JSON.parse(body); } catch { return null; } }
     const f = d.list && d.list[0];
     return `count=${n} first_title=${f ? f.title : '-'} (empty is acceptable here, best-effort)`;
   });
-  await check('/ (index)', api('index'), '/', {}, (d, r) => `html_len=${(r.body || '').length} ${r.body.includes('douban-koreplay-service') ? 'PASS' : 'FAIL'}`);
+  await check('/ (index)', api('index'), '/', {}, (d, r) => `ok=${d && d.ok} service=${d && d.service} version=${d && d.version} ${d && d.ok === true && d.service === 'douban-review' ? 'PASS' : 'FAIL'}`);
 
   console.log('\n--- SUMMARY ---');
   for (const r of results) console.log((r.ok ? 'PASS' : 'CHECK') + '  ' + r.name);

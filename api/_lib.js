@@ -119,15 +119,27 @@ function normalizeItem(raw, kind) {
   const rateStr = num ? num.toFixed(1) : (typeof raw.rate === 'string' ? raw.rate : '');
   const year = raw.year ? String(raw.year) : yearFrom(raw.card_subtitle || raw.pubdate || '');
   const type = raw.type || kind || '';
+  // Douban-native fields, for clients that parse the Douban shape.
+  // Existing keys above are unchanged; rating stays numeric (a parser
+  // expecting a rating OBJECT should read rating_obj instead).
+  const stars = (raw.rating && typeof raw.rating === 'object' && raw.rating.stars)
+    ? String(raw.rating.stars) : '';
   return {
     id, douban_id: id, subject_id: id,
     title, name: title,
     poster, cover: poster, pic: poster,
+    images: { small: poster, medium: poster, large: poster },
     rate: rateStr, rating: num, score: num,
+    rating_obj: { average: num, max: 10, min: 0, stars },
     year, url: raw.url || ('https://movie.douban.com/subject/' + id + '/'),
     episodes_info: raw.episodes_info || '',
     card_subtitle: raw.card_subtitle || '',
     type,
+    genres: Array.isArray(raw.genres) ? raw.genres : [],
+    casts: Array.isArray(raw.casts) ? raw.casts : [],
+    directors: Array.isArray(raw.directors) ? raw.directors : [],
+    pubdate: raw.pubdate || year,
+    subtype: kind || '',
   };
 }
 

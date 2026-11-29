@@ -11,6 +11,14 @@
   functions = "netlify/functions"
 
 # ---- Main routes (same paths as the Vercel deployment) ----
+# Root: serve the service-info JSON (api/index.js) instead of the static
+# health page, so Koreplay's connection test sees ok:true.
+[[redirects]]
+  from = "/"
+  to = "/.netlify/functions/index"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/hot"
   to = "/.netlify/functions/hot"

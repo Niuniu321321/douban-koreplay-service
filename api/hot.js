@@ -48,6 +48,19 @@ function resolveParams(q) {
     const m = MOVIE_CATS[category];
     if (m) { kind = m.kind; rexxarCategory = m.category; }
     else { rexxarCategory = category; if (!kind) kind = 'tv'; }
+  } else if (category && ['华语', '欧美', '韩国', '日本'].includes(category)) {
+    // Region for the /api/douban/movie/hot/:type alias: rexxar takes the
+    // region as `type`, not `category` (category must be 热门/最新/豆瓣高分/
+    // 冷门佳片). Leave category empty so upstream defaults to 热门.
+    // (Previously this fell through to rexxarCategory='华语' and upstream
+    // returned 0 items.)
+    rexxarType = category;
+    if (!kind) kind = 'movie';
+  } else if (category && /^tv_/.test(category)) {
+    // tv_domestic style value passed as category instead of type.
+    const map = { tv_domestic: '国产剧', tv_american: '欧美剧', tv_british: '英剧', tv_japanese: '日剧', tv_korean: '韩剧', tv_animation: '动画', tv_documentary: '纪录片', tv_variety: '综艺' };
+    const m = TV_CATS[map[category]];
+    if (m) { kind = m.kind; rexxarCategory = m.category; rexxarType = m.type; }
   } else if (category && category !== '全部') {
     rexxarCategory = category;
   }

@@ -76,8 +76,10 @@ function wrapVercelHandler(vercelHandler) {
       captured.headers['Content-Type'] = 'application/json; charset=utf-8';
       captured.headers['Access-Control-Allow-Origin'] = '*';
       captured.body = JSON.stringify({
+        ok: false, error: 'adapter error: ' + (e && e.message ? e.message : 'unknown'),
         code: 200, success: true, message: 'adapter error: ' + (e && e.message ? e.message : 'unknown'),
-        total: 0, start: 0, limit: 0, list: [], items: [], subjects: [],
+        total: 0, totalText: '0', start: 0, limit: 0, count: 0, hasMore: false,
+        list: [], items: [], subjects: [],
         data: { list: [], items: [], total: 0 },
       });
     }

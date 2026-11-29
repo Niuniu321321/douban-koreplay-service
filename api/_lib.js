@@ -120,8 +120,10 @@ function normalizeItem(raw, kind) {
   const year = raw.year ? String(raw.year) : yearFrom(raw.card_subtitle || raw.pubdate || '');
   const type = raw.type || kind || '';
   // Douban-native fields, for clients that parse the Douban shape.
-  // Existing keys above are unchanged; rating stays numeric (a parser
-  // expecting a rating OBJECT should read rating_obj instead).
+  // Douban's own API returns rating as an OBJECT {average, max, min, stars},
+  // so rating is that object here; the numeric score is still available
+  // as rate (string) and score (number). rating_obj duplicates rating
+  // for clients that look for it under that name.
   const stars = (raw.rating && typeof raw.rating === 'object' && raw.rating.stars)
     ? String(raw.rating.stars) : '';
   return {
@@ -129,7 +131,7 @@ function normalizeItem(raw, kind) {
     title, name: title,
     poster, cover: poster, pic: poster,
     images: { small: poster, medium: poster, large: poster },
-    rate: rateStr, rating: num, score: num,
+    rate: rateStr, rating: { average: num, max: 10, min: 0, stars }, score: num,
     rating_obj: { average: num, max: 10, min: 0, stars },
     year, url: raw.url || ('https://movie.douban.com/subject/' + id + '/'),
     episodes_info: raw.episodes_info || '',
@@ -161,7 +163,7 @@ function listResponse(items, opts) {
   const total = o.total !== undefined && o.total !== null ? o.total : items.length;
   const base = {
     code: 200, success: true, message: o.message || 'ok',
-    total, start, limit,
+    total, start, limit, count: items.length,
     list: items, items, subjects: items,
     data: { list: items, items, total },
   };

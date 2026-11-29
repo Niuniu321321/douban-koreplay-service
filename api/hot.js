@@ -10,7 +10,7 @@ const { fetchJson, parseQuery, clampLimit, toInt, normalizeList, listResponse, s
 
 const MOVIE_CATS = {
   '热门电影': { category: '热门', kind: 'movie' },
-  '热门': null,
+  '热门': null, // kind decided by type/kind param
   '最新电影': { category: '最新', kind: 'movie' },
   '最新': null,
   '豆瓣高分': { category: '豆瓣高分', kind: 'movie' },
@@ -33,6 +33,7 @@ function resolveParams(q) {
   let kind = (q.kind || q.type || '').toLowerCase();
   if (kind !== 'movie' && kind !== 'tv') kind = '';
   let category = (q.category || q.tag || '').trim();
+  // type=tv_domestic style values
   if (!category && /^tv_/.test(q.type || '')) {
     const map = { tv_domestic: '国产剧', tv_american: '欧美剧', tv_british: '英剧', tv_japanese: '日剧', tv_korean: '韩剧', tv_animation: '动画', tv_documentary: '纪录片', tv_variety: '综艺' };
     category = map[q.type] || '';
@@ -48,9 +49,15 @@ function resolveParams(q) {
     if (m) { kind = m.kind; rexxarCategory = m.category; }
     else { rexxarCategory = category; if (!kind) kind = 'tv'; }
   } else if (category && ['华语', '欧美', '韩国', '日本'].includes(category)) {
+    // Region for the /api/douban/movie/hot/:type alias: rexxar takes the
+    // region as `type`, not `category` (category must be 热门/最新/豆瓣高分/
+    // 冷门佳片). Leave category empty so upstream defaults to 热门.
+    // (Previously this fell through to rexxarCategory='华语' and upstream
+    // returned 0 items.)
     rexxarType = category;
     if (!kind) kind = 'movie';
   } else if (category && /^tv_/.test(category)) {
+    // tv_domestic style value passed as category instead of type.
     const map = { tv_domestic: '国产剧', tv_american: '欧美剧', tv_british: '英剧', tv_japanese: '日剧', tv_korean: '韩剧', tv_animation: '动画', tv_documentary: '纪录片', tv_variety: '综艺' };
     const m = TV_CATS[map[category]];
     if (m) { kind = m.kind; rexxarCategory = m.category; rexxarType = m.type; }
@@ -71,6 +78,9 @@ async function viaSearchSubjects(kind, tag, start, limit) {
   return { items, total: items.length };
 }
 
+// rexxar {kind}/recommend as a fallback when recent_hot hangs.
+// (recent_hot times out from some serverless egress IPs while the
+// recommend endpoint on the same host answers in ~4s.)
 async function viaRecommend(kind, limit) {
   const data = await fetchJson('https://m.douban.com/rexxar/api/v2/' + kind + '/recommend?count=' + limit, REF_REXXAR);
   let items = normalizeList(data.items || [], kind);
@@ -78,6 +88,9 @@ async function viaRecommend(kind, limit) {
   return items;
 }
 
+// The recommend list has no category parameter; filter it by the region /
+// genre words in card_subtitle ("2026 / 中国大陆 / 剧情 爱情 / ...").
+// If filtering empties the list, the caller falls back to unfiltered.
 function filterByCategory(items, rawCategory) {
   const map = {
     '国产剧': ['中国大陆', '中国'],
@@ -103,10 +116,16 @@ module.exports = async (req, res) => {
   const { kind, rexxarCategory, rexxarType, rawCategory } = resolveParams(q);
   const t0 = Date.now();
   const elapsed = () => Date.now() - t0;
-  const extra = { kind, category: rawCategory || '' };
+  // Reference (douban-review) /hot top-level keys. The reference service
+  // itself ignores kind/category on /hot and always answers tv_hot; we
+  // keep our kind handling and just label the collection accordingly.
+  const collection = kind === 'movie' ? 'movie_hot' : 'tv_hot';
+  const label = kind === 'movie' ? '近期热门电影' : '近期热门剧集';
+  const extra = { kind, category: rawCategory || '', collection, label, tmdbMapped: false };
   const send = (items, total, message) =>
-    sendJson(res, listResponse(items, { start, limit, total: total !== undefined ? total : items.length, message, extra }));
+    sendJson(res, listResponse(items, { start, limit, total: total !== undefined ? total : items.length, message, channel: 'rexxar', extra }));
 
+  // Attempt 1: rexxar recent_hot (primary).
   try {
     const params = new URLSearchParams();
     params.set('start', String(start));
@@ -122,6 +141,7 @@ module.exports = async (req, res) => {
     }
   } catch (e) { /* fall through to fallbacks */ }
 
+  // Attempt 2: rexxar recommend (same host, answers when recent_hot hangs).
   if (elapsed() < 12000) {
     try {
       let items = await viaRecommend(kind, limit);
@@ -133,6 +153,7 @@ module.exports = async (req, res) => {
     } catch (e) { /* fall through */ }
   }
 
+  // Attempt 3: search_subjects (tag = category, or 热门).
   if (elapsed() < 12000) {
     try {
       const tag = rawCategory && rawCategory !== '全部' ? rawCategory : '热门';

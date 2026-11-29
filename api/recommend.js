@@ -12,8 +12,8 @@ module.exports = async (req, res) => {
     const data = await fetchJson('https://m.douban.com/rexxar/api/v2/' + kind + '/recommend?count=' + limit, REF_REXXAR);
     let items = normalizeList(data.items || [], kind);
     items = items.filter((it) => !it.type || it.type === kind || it.type === 'movie' || it.type === 'tv');
-    sendJson(res, listResponse(items, { start, limit, total: items.length, extra: { kind } }));
+    sendJson(res, listResponse(items, { start, limit, total: items.length, channel: 'rexxar', extra: { kind } }));
   } catch (e) {
-    sendJson(res, listResponse([], { start, limit, total: 0, message: 'upstream failed: ' + (e && e.message ? e.message : 'unknown'), extra: { kind } }));
+    sendJson(res, listResponse([], { start, limit, total: 0, message: 'upstream failed: ' + (e && e.message ? e.message : 'unknown'), channel: 'rexxar', extra: { kind } }));
   }
 };

@@ -26,7 +26,9 @@ function cacheSet(key, v) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// fetch with 10s timeout; retry once after 1s on 403 / 5xx / network error.
+// fetch with 5s timeout; retry once after 0.5s on 403 / 5xx / network error.
+// Kept short on purpose: serverless functions (Netlify/Vercel free tier)
+// are killed around 30s, so two slow upstreams must never add up past that.
 async function fetchText(url, referer) {
   const headers = {
     'User-Agent': referer === REF_WEB ? UA_WEB : UA_REXXAR,
@@ -36,19 +38,19 @@ async function fetchText(url, referer) {
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
       const res = await fetch(url, { headers, signal: ctrl.signal });
       clearTimeout(timer);
       if (res.status === 403 || res.status >= 500) {
-        if (attempt === 0) { await sleep(1000); continue; }
+        if (attempt === 0) { await sleep(500); continue; }
         throw new Error('upstream HTTP ' + res.status);
       }
       if (!res.ok) throw new Error('upstream HTTP ' + res.status);
       return await res.text();
     } catch (e) {
       clearTimeout(timer);
-      if (attempt === 0) { await sleep(1000); continue; }
+      if (attempt === 0) { await sleep(500); continue; }
       throw e;
     }
   }

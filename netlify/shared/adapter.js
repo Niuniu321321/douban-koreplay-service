@@ -19,11 +19,15 @@ function buildQuery(event) {
 // string did not merge with the original request's query string.
 // event.path is the original request path when invoked via a 200 rewrite;
 // event.rawUrl (if present) is the full original URL.
+// Collapse repeated slashes: the app appends "/health" to a base URL
+// that may already end in "/", producing "//health".
 function pathFromEvent(event) {
+  let p;
   if (event && event.rawUrl) {
-    try { return new URL(event.rawUrl).pathname; } catch (e) { /* fall through */ }
+    try { p = new URL(event.rawUrl).pathname; } catch (e) { /* fall through */ }
   }
-  return (event && event.path) || '/';
+  if (p === undefined) p = (event && event.path) || '/';
+  return p.replace(/\/{2,}/g, '/');
 }
 
 function applyPathFallbacks(path, q) {
@@ -87,6 +91,8 @@ function wrapVercelHandler(vercelHandler) {
     const headers = { ...captured.headers };
     if (!headers['Content-Type']) headers['Content-Type'] = 'application/json; charset=utf-8';
     if (!headers['Access-Control-Allow-Origin']) headers['Access-Control-Allow-Origin'] = '*';
+    // Reference hard rule 6: responses must never be edge-cached.
+    if (!headers['Cache-Control']) headers['Cache-Control'] = 'no-store';
     return { statusCode: captured.statusCode || 200, headers, body: captured.body };
   };
 }

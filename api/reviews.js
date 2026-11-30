@@ -6,7 +6,7 @@
 // keys (createTime, usefulCount, ...) alongside the existing keys.
 'use strict';
 const lib = require('./_lib');
-const { fetchJson, parseQuery, clampLimit, toInt, listResponse, sendJson, refRating, REF_REXXAR } = lib;
+const { fetchJson, parseQuery, clampLimit, toInt, listResponse, sendJson, refRating, flattenPhotos, REF_REXXAR } = lib;
 
 function normalizeReview(r) {
   if (!r || typeof r !== 'object') return null;
@@ -15,10 +15,12 @@ function normalizeReview(r) {
   const content = r.content || r.abstract || '';
   const createTime = r.create_time || '';
   const loc = (author.loc && author.loc.name) || '';
+  const subj = r.subject || {};
   return {
     id: String(r.id || ''),
     title: r.title || '',
     content, comment: content,
+    contentHtml: r.content || '',
     abstract: r.abstract || '',
     author: { name: author.name || '', avatar: author.avatar || '', url: author.url || '', location: loc },
     user: { name: author.name || '', avatar: author.avatar || '', id: String(author.id || ''), url: author.url || '', location: loc },
@@ -28,9 +30,14 @@ function normalizeReview(r) {
     usefulCount: r.useful_count || 0,
     commentsCount: r.comments_count || 0,
     resharesCount: r.reshares_count || 0,
-    readCount: 0,
-    photos: Array.isArray(r.photos) ? r.photos : [],
-    subject: r.subject ? { id: String(r.subject.id || ''), title: r.subject.title || '' } : null,
+    readCount: r.read_count || 0,
+    spoiler: !!r.spoiler,
+    photos: flattenPhotos(r.photos),
+    // Reference hard rule 3: subject must be a NESTED object {id, title}
+    // (flat subjectId/subjectTitle alone are ignored by the app).
+    subjectId: String(subj.id || ''),
+    subjectTitle: subj.title || '',
+    subject: { id: String(subj.id || ''), title: subj.title || '' },
     url: r.url || '',
   };
 }
@@ -39,7 +46,14 @@ module.exports = async (req, res) => {
   const q = parseQuery(req);
   const id = q.id || q.subject_id || q.douban_id;
   const start = toInt(q.start, 0);
-  const limit = clampLimit(q.count || q.limit, 20, 100);
+  // Reference hard rule 5: long reviews only exist while start+count<=40.
+  // start>=40 returns an empty page (hasMore:false) without an upstream
+  // call; otherwise never ask for more than the remaining window.
+  if (start >= 40) {
+    sendJson(res, listResponse([], { start, limit: 0, total: start, message: 'end of reviews', channel: 'rexxar', extra: { reviews: [], interests: [], id } }));
+    return;
+  }
+  const limit = Math.min(clampLimit(q.count || q.limit, 20, 100), 40 - start);
   if (!id) { sendJson(res, { ok: false, error: 'missing id', code: 400, success: false, message: 'missing id', list: [], items: [], subjects: [], data: { list: [], items: [], total: 0 }, total: 0 }); return; }
   try {
     const data = await fetchJson('https://m.douban.com/rexxar/api/v2/subject/' + encodeURIComponent(id) + '/reviews?count=' + limit + '&start=' + start, REF_REXXAR);

@@ -76,6 +76,21 @@ function j(body) { try { return JSON.parse(body); } catch { return null; } }
     const f = d.list && d.list[0];
     return `count=${n} first_title=${f ? f.title : '-'} (empty is acceptable here, best-effort)`;
   });
+  await check('/health (Koreplay test ping)', api('health'), '/api/health', {}, (d) => {
+    const it = d && d.items && d.items[0];
+    const subjOk = it && it.subject && typeof it.subject === 'object' && it.subject.id && it.subject.title;
+    const photosOk = it && Array.isArray(it.photos) && it.photos.every((p) => typeof p === 'string');
+    return `ok=${d && d.ok} items=${d && d.items ? d.items.length : 0} first_id=${it ? it.id : '-'} nested_subject=${subjOk ? 'yes' : 'NO'} photos_string_array=${photosOk ? 'yes' : 'NO'} ${d && d.ok === true && d.items && d.items.length >= 1 && subjOk && photosOk ? 'PASS' : 'FAIL'}`;
+  });
+  await check('/reviews?id=35235320&start=40 (empty page cap)', api('reviews'), '/api/reviews?id=35235320&start=40', { id: '35235320', start: '40' }, (d) => {
+    const n = (d.list || []).length;
+    return `count=${n} hasMore=${d && d.hasMore} total=${d && d.total} ${n === 0 && d && d.hasMore === false ? 'PASS' : 'FAIL'}`;
+  });
+  await check('/search?wd=功夫 (app param)', api('search'), '/api/search?wd=功夫', { wd: '功夫' }, (d) => {
+    const n = (d.list || []).length;
+    const titles = (d.list || []).map((x) => x.title).join(',');
+    return `count=${n} matched=${d && d.matched ? d.matched.title : '-'} ${n >= 1 && titles.includes('功夫') ? 'PASS' : 'FAIL'}`;
+  });
   await check('/ (index)', api('index'), '/', {}, (d, r) => `ok=${d && d.ok} service=${d && d.service} version=${d && d.version} ${d && d.ok === true && d.service === 'douban-review' ? 'PASS' : 'FAIL'}`);
 
   console.log('\n--- SUMMARY ---');

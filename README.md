@@ -7,12 +7,13 @@ Netlify 那边只是多了 `netlify.toml` + `netlify/functions/` 这一层薄包
 
 ## 它提供什么
 
+- `GET /health` —— Koreplay 测试按钮用的 ping 接口（见下面）
 - `GET /hot?type=tv&category=国产剧` —— 豆瓣热播榜（默认 tv）
 - `GET /hot/movie` / `GET /hot/tv`
 - `GET /detail?id=35235320` / `GET /subject/35235320`
 - `GET /interests?id=35235320` —— 短评
 - `GET /reviews?id=35235320` —— 长评
-- `GET /search?q=功夫`
+- `GET /search?q=功夫` / `GET /search?wd=功夫&year=2026`
 - `GET /recommend?type=tv`、`GET /categories`、`GET /top250`
 
 所有列表接口都返回 200，里面同时有 `list` / `items` / `subjects` /
@@ -73,6 +74,18 @@ https://douban-xxx.vercel.app
 ```
 
 然后去「追剧推荐设置」打开「启用剧集推荐」，回推荐页刷新。
+
+## /health 是干什么的
+
+Koreplay 里「追更与剧评」页的「测试」按钮实际请求的不是根地址，
+而是 `GET /health`，并且把它按剧评页解析：要求顶层 `ok: true`、
+有 `items` 数组。以前服务没有这个接口，访问 `/health` 返回的是
+404 页面，所以测试一直报“连接失败”，即使 `/hot` 是通的。
+
+现在 `/health` 返回一条静态的真实剧评（狂飙的长评，id 14957370，
+含嵌套的 `subject: {id, title}` 和纯 URL 数组 `photos`），不调豆瓣
+上游——App 的测试有超时，实时调太慢。根地址 `/` 还是返回服务信息
+JSON（在手机浏览器里验证服务用的那个）。
 
 ## 实话
 

@@ -19,6 +19,21 @@
   status = 200
   force = true
 
+# /health: the ping endpoint Koreplay's in-app "测试" button actually
+# calls (GET /health, parsed as a review page with ok:true + items).
+# Without it the test reports "连接失败" even though /hot works.
+[[redirects]]
+  from = "/health"
+  to = "/.netlify/functions/health"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/hot"
   to = "/.netlify/functions/hot"
@@ -58,6 +73,14 @@
 [[redirects]]
   from = "/subject/:id"
   to = "/.netlify/functions/subject?id=:id"
+  status = 200
+  force = true
+
+# Query-style /subject?id=123&type=tv (no :id path segment): the
+# /subject/:id rule above does not match it, so it needs its own rule.
+[[redirects]]
+  from = "/subject"
+  to = "/.netlify/functions/subject"
   status = 200
   force = true
 
@@ -101,6 +124,12 @@
 [[redirects]]
   from = "/api/subject/:id"
   to = "/.netlify/functions/subject?id=:id"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/subject"
+  to = "/.netlify/functions/subject"
   status = 200
   force = true
 

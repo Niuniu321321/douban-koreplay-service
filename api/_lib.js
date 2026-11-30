@@ -245,8 +245,28 @@ function sendJson(res, obj, status) {
   res.statusCode = status || 200;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+  // Reference hard rule 6: never let an edge cache our responses —
+  // a stale /hot or /health behind a CDN is what made the app keep
+  // showing old data. Internal in-memory cache (fetchJson) stays.
+  res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(obj));
+}
+
+// Flatten review photos to plain URL strings. Upstream photos are
+// objects ({image: {large: {url}, normal: {url}}}); the app reads
+// photos as plain strings, so objects render as empty dark boxes.
+function flattenPhotos(photos) {
+  if (!Array.isArray(photos)) return [];
+  const urls = [];
+  for (const p of photos) {
+    if (typeof p === 'string') { if (p) urls.push(p); continue; }
+    if (p && typeof p === 'object') {
+      const img = p.image || p;
+      const u = (img.large && img.large.url) || (img.normal && img.normal.url) || img.url || '';
+      if (u) urls.push(u);
+    }
+  }
+  return urls;
 }
 
 function sendError(res, message) {
@@ -257,7 +277,7 @@ function sendError(res, message) {
 module.exports = {
   UA_REXXAR, UA_WEB, REF_REXXAR, REF_WEB,
   fetchText, fetchJson, parseQuery, toInt, clampLimit, yearFrom, ratingNum,
-  formatCount, refRating, mergeRating,
+  formatCount, refRating, mergeRating, flattenPhotos,
   normalizeItem, normalizeList, listResponse, emptyList, sendJson, sendError,
   serviceInfo,
 };

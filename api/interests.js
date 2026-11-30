@@ -37,13 +37,21 @@ module.exports = async (req, res) => {
   const q = parseQuery(req);
   const id = q.id || q.subject_id || q.douban_id;
   const start = toInt(q.start, 0);
-  const limit = clampLimit(q.count || q.limit, 20, 100);
+  const order = q.order || 'hot';
+  // Reference hard rule 5: short comments cap at 50 per call, and no
+  // data past start=100. Past that, return an empty page (hasMore:false)
+  // without an upstream call.
+  if (start > 100) {
+    sendJson(res, listResponse([], { start, limit: 0, total: start, message: 'end of interests', channel: 'rexxar', extra: { reviews: [], interests: [], id, order } }));
+    return;
+  }
+  const limit = Math.min(clampLimit(q.count || q.limit, 20, 100), 50);
   if (!id) { sendJson(res, { ok: false, error: 'missing id', code: 400, success: false, message: 'missing id', list: [], items: [], subjects: [], data: { list: [], items: [], total: 0 }, total: 0 }); return; }
   try {
     const data = await fetchJson('https://m.douban.com/rexxar/api/v2/subject/' + encodeURIComponent(id) + '/interests?count=' + limit + '&start=' + start, REF_REXXAR);
     const items = (data.interests || []).map(normalizeInterest).filter(Boolean);
-    sendJson(res, listResponse(items, { start, limit, total: data.total !== undefined ? data.total : items.length, channel: 'rexxar', extra: { reviews: items, interests: items, id, order: 'hot' } }));
+    sendJson(res, listResponse(items, { start, limit, total: data.total !== undefined ? data.total : items.length, channel: 'rexxar', extra: { reviews: items, interests: items, id, order } }));
   } catch (e) {
-    sendJson(res, listResponse([], { start, limit, total: 0, message: 'upstream failed: ' + (e && e.message ? e.message : 'unknown'), channel: 'rexxar', extra: { reviews: [], interests: [], id, order: 'hot' } }));
+    sendJson(res, listResponse([], { start, limit, total: 0, message: 'upstream failed: ' + (e && e.message ? e.message : 'unknown'), channel: 'rexxar', extra: { reviews: [], interests: [], id, order } }));
   }
 };

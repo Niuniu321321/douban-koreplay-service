@@ -86,6 +86,20 @@ function j(body) { try { return JSON.parse(body); } catch { return null; } }
     const f = d.list && d.list[0];
     return `count=${n} first_title=${f ? f.title : '-'} type=${f ? f.type : '-'} ${n >= 1 ? 'PASS' : 'FAIL'}`;
   });
+  await check('/health (Koreplay test ping)', fn('health'), event('health', {}), (d, r) => {
+    const it = d && d.items && d.items[0];
+    const subjOk = it && it.subject && typeof it.subject === 'object' && it.subject.id && it.subject.title;
+    const photosOk = it && Array.isArray(it.photos) && it.photos.every((p) => typeof p === 'string');
+    const cc = r && r.headers ? (r.headers['Cache-Control'] || r.headers['cache-control'] || '') : '';
+    return `ok=${d && d.ok} items=${d && d.items ? d.items.length : 0} first_id=${it ? it.id : '-'} nested_subject=${subjOk ? 'yes' : 'NO'} photos_string_array=${photosOk ? 'yes' : 'NO'} cache_control=${cc} ${d && d.ok === true && d.items && d.items.length >= 1 && subjOk && photosOk && cc === 'no-store' ? 'PASS' : 'FAIL'}`;
+  });
+  await check('//health (double slash)', fn('health'), eventViaRewrite('//health', {}), (d) => {
+    const it = d && d.items && d.items[0];
+    return `ok=${d && d.ok} items=${d && d.items ? d.items.length : 0} ${d && d.ok === true && it ? 'PASS' : 'FAIL'}`;
+  });
+  await check('/subject?id=35235320&type=tv (query style)', fn('subject'), event('subject', { id: '35235320', type: 'tv' }), (d) => {
+    return `title=${d && d.title} year=${d && d.year} ${d && d.title ? 'PASS' : 'FAIL'}`;
+  });
   await check('/ (index function)', fn('index'), event('index', {}), (d, r) => {
     return `ok=${d && d.ok} service=${d && d.service} version=${d && d.version} ${d && d.ok === true && d.service === 'douban-review' ? 'PASS' : 'FAIL'}`;
   });
